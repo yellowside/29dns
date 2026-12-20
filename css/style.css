@@ -61,6 +61,9 @@ main{flex:1 0 auto}
 /* language switcher (translate.js list mirrored into a dropdown) */
 .lang-switch{position:relative;display:flex;align-items:center}
 .lang-switch.lang-unavailable{display:none}
+/* translate.js native picker is disabled (translate.selectLanguageTag.show=false);
+   keep these rules as a safety net for cached/older copies of the library. */
+.translateSelectLanguage,#translate{display:none!important}
 .lang-switch select{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 .lang-btn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 13px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;transition:var(--transition)}
 .lang-btn:hover,.lang-switch.open .lang-btn{background:var(--accent);color:#fff}
