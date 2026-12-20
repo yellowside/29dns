@@ -141,130 +141,107 @@
     }
   }
 
-  /* ---- Language switcher (translate.js) -------------------------------
-     translate.js renders its own <select class="translateSelectLanguage">
-     inside #translate; we hide that select and mirror its options into the
-     header dropdown, so the language list always matches the library. */
-  var LANG_FIRST = ['english', 'chinese_simplified', 'chinese_traditional', 'japanese',
-    'korean', 'russian', 'spanish', 'french', 'deutsch', 'portuguese', 'arabic', 'hindi'];
+  /* ---- Copy a DNS address to the clipboard ---------------------------
+     Clicking an address cell copies its first IP; the CSS ::after shows
+     the "copied" confirmation. */
+  function initCopy() {
+    var cells = document.querySelectorAll('td.ip');
+    if (!cells.length) { return; }
 
-  /* translate.js is started inline at the end of every page (it has to run
-     while the document is still parsing, otherwise its first pass never
-     lands). Here we only mirror its language <select> into our dropdown. */
-  function initTranslate() {
-    buildLangMenu();
+    function flash(cell, ok) {
+      cell.classList.add('copied');
+      cell.setAttribute('data-copied', ok ? 'Copied' : 'Press Ctrl+C');
+      setTimeout(function () { cell.classList.remove('copied'); }, 1200);
+    }
+
+    Array.prototype.forEach.call(cells, function (cell) {
+      cell.addEventListener('click', function () {
+        var addr = (cell.textContent || '').split(/\s+/)[0].trim();
+        if (!addr) { return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(addr).then(function () {
+            flash(cell, true);
+          }).catch(function () { flash(cell, false); });
+        } else {
+          var range = document.createRange();
+          range.selectNodeContents(cell);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          try { flash(cell, document.execCommand('copy')); } catch (e) { flash(cell, false); }
+          sel.removeAllRanges();
+        }
+      });
+    });
   }
 
-  function langSelect() {
-    return document.querySelector('#translate select') ||
-      document.querySelector('.translateSelectLanguage');
-  }
+  /* ---- Language switcher ----------------------------------------------
+     The translations themselves live in js/i18n-data.js and are applied by
+     js/i18n.js; this dropdown only picks a language and stores it. The list
+     comes from the dictionary, so an option can never be dead. */
 
-  function buildLangMenu() {
-    var host = document.getElementById('translate');
+  function initLangSwitch() {
+    var host = document.getElementById('langSwitch');
     var menu = document.getElementById('langMenu');
     var btn = document.getElementById('langBtn');
     var label = document.getElementById('langCurrent');
     if (!host || !menu || !btn || !label) { return; }
 
-    var tries = 0;
-    var timer = setInterval(function () {
-      var sel = langSelect();
-      if (sel && sel.options.length) {
-        clearInterval(timer);
-        render(sel);
-      } else if (++tries > 40) {
-        clearInterval(timer);
-        btn.classList.add('lang-dead');          /* script blocked → hide the pill */
-        host.classList.add('lang-unavailable');
-      }
-    }, 150);
-
-    function setLabel(sel) {
-      var opt = sel.options[sel.selectedIndex];
-      label.textContent = (opt && opt.textContent.trim()) || 'English';
+    var i18n = window.I18N;
+    if (!i18n) {
+      host.classList.add('lang-unavailable');
+      return;
     }
 
-    function render(sel) {
-      var all = Array.prototype.slice.call(sel.options).map(function (o) {
-        return { key: o.value, name: o.textContent.trim() };
-      });
-      var first = [];
-      LANG_FIRST.forEach(function (key) {
-        var hit = all.filter(function (o) { return o.key === key; })[0];
-        if (hit) { first.push(hit); }
-      });
-      var rest = all.filter(function (o) { return LANG_FIRST.indexOf(o.key) === -1; })
-        .sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var langs = i18n.languages();
+    var current = i18n.current();
+    var html = '';
 
-      var html = '';
-      var add = function (list) {
-        list.forEach(function (o) {
-          html += '<button class="lang-item" type="button" role="option" data-lang="' +
-            o.key.replace(/"/g, '') + '">' + o.name.replace(/</g, '&lt;') + '</button>';
-        });
-      };
-      add(first);
-      if (first.length && rest.length) { html += '<div class="lang-sep"></div>'; }
-      add(rest);
+    langs.forEach(function (l) {
+      html += '<button class="lang-item' + (l.code === current ? ' active' : '') +
+        '" type="button" role="option" data-lang="' + l.code + '" aria-selected="' +
+        (l.code === current) + '">' + l.name + '</button>';
+    });
+    menu.innerHTML = html;
+    label.textContent = i18n.name(current);
 
-      menu.innerHTML = html;
-      setLabel(sel);
-
-      var items = Array.prototype.slice.call(menu.querySelectorAll('.lang-item'));
-      var mark = function () {
-        items.forEach(function (it) {
-          var on = it.getAttribute('data-lang') === sel.value;
-          it.classList.toggle('active', on);
-          it.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
-      };
-      mark();
-
-      items.forEach(function (it) {
-        it.addEventListener('click', function () {
-          var key = it.getAttribute('data-lang');
-          if (sel.value === key) { close(); return; }
-          sel.value = key;
-          var done = false;
-          /* Prefer the documented API; fall back to the library's own select
-             for builds where changeLanguage is missing. */
-          if (typeof translate !== 'undefined' && typeof translate.changeLanguage === 'function') {
-            try { translate.changeLanguage(key); done = true; } catch (err) {}
-          }
-          if (!done) { sel.dispatchEvent(new Event('change', { bubbles: true })); }
-          setLabel(sel);
-          mark();
-          close();
-        });
-      });
-
-      sel.addEventListener('change', function () { setLabel(sel); mark(); });
-
-      function close() {
-        host.classList.remove('open');
-        btn.setAttribute('aria-expanded', 'false');
-      }
-
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        var open = host.classList.toggle('open');
-        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) { menu.scrollTop = 0; }
-      });
-
-      document.addEventListener('click', function (e) {
-        if (!e.target.closest('.lang-switch')) { close(); }
-      });
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') { close(); }
-      });
+    function close() {
+      host.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
     }
+
+    Array.prototype.forEach.call(menu.querySelectorAll('.lang-item'), function (item) {
+      item.addEventListener('click', function () {
+        var code = item.getAttribute('data-lang');
+        close();
+        if (code === current) { return; }
+        i18n.set(code);
+      });
+    });
+
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = host.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        menu.scrollTop = 0;
+        var active = menu.querySelector('.lang-item.active');
+        if (active && active.scrollIntoView) {
+          active.scrollIntoView({ block: 'center' });
+        }
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('.lang-switch')) { close(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { close(); }
+    });
   }
-
   ready(function () {
     initHeader();
-    initTranslate();
+    initLangSwitch();
     initYear();
     initScrollTop();
     initLatency();
